@@ -105,8 +105,8 @@
 ### Automated Deployment (Kali Linux / Ubuntu)
 
 ```bash
-git clone <repository-url> reconai
-cd reconai
+git clone https://github.com/tiwarirst/reconmaster.git
+cd reconmaster
 chmod +x install.sh
 ./install.sh
 ```
