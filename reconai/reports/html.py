@@ -28,9 +28,15 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
   h1 {{ color:var(--accent); font-size:2rem; margin-bottom:0.25rem; }}
   h2 {{ color:var(--accent); font-size:1.25rem; margin:2.5rem 0 1rem; border-bottom:1px solid var(--border); padding-bottom:0.5rem; }}
   .meta {{ color:var(--low); font-size:0.85rem; margin-bottom:2rem; }}
-  .score-box {{ display:inline-block; padding:1rem 2rem; border-radius:8px; background:var(--card); border:2px solid var(--border); margin-bottom:2rem; text-align:center; }}
+  .score-box {{ display:inline-block; padding:1rem 2rem; border-radius:8px; background:var(--card); border:2px solid var(--border); margin-bottom:1rem; text-align:center; }}
   .score-box .score {{ font-size:3rem; font-weight:700; color:var(--accent); }}
   .score-box .grade {{ font-size:1.5rem; color:var(--high); }}
+  .risk-breakdown {{ display:flex; flex-wrap:wrap; gap:0.6rem; margin-bottom:2rem; }}
+  .risk-bar-item {{ background:var(--card); border:1px solid var(--border); border-radius:6px; padding:0.6rem 1rem; min-width:160px; }}
+  .risk-bar-label {{ font-size:0.75rem; color:var(--low); margin-bottom:0.3rem; }}
+  .risk-bar-track {{ background:var(--border); border-radius:4px; height:6px; overflow:hidden; }}
+  .risk-bar-fill {{ height:6px; border-radius:4px; }}
+  .risk-bar-val {{ font-size:0.85rem; font-weight:700; color:var(--text); margin-top:0.25rem; }}
   .stats-grid {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:1rem; margin-bottom:2rem; }}
   .stat-card {{ background:var(--card); border:1px solid var(--border); border-radius:8px; padding:1rem; text-align:center; }}
   .stat-card .val {{ font-size:2rem; font-weight:700; color:var(--accent); }}
@@ -95,6 +101,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
   <div>/100</div>
   <div class="grade">Grade: {risk_grade}</div>
 </div>
+{risk_breakdown_section}
 
 {ai_section}
 
@@ -143,6 +150,83 @@ def _stat_card(label: str, value: int | str) -> str:
 
 def _sev_class(severity: str) -> str:
     return f"sev-{severity.lower()}"
+
+
+def _build_risk_breakdown_html(risk: dict) -> str:
+    """Render a horizontal bar breakdown of each risk component."""
+    components = risk.get("components", {})
+    detail = risk.get("exposure_detail", {})
+    breakdown = risk.get("finding_breakdown", {})
+    if not components:
+        return ""
+
+    # Component max caps (must match scoring.py)
+    caps = {
+        "findings":   55,
+        "exposure":   20,
+        "subdomains": 10,
+        "cloud":      10,
+        "technology":  5,
+    }
+    labels = {
+        "findings":   "Vulnerability Findings",
+        "exposure":   "Exposed Ports",
+        "subdomains": "Subdomain Breadth",
+        "cloud":      "Cloud Exposure",
+        "technology": "Technology Fingerprint",
+    }
+    # Pick bar colour by component
+    colours = {
+        "findings":   "#f85149",  # red
+        "exposure":   "#d29922",  # yellow
+        "subdomains": "#58a6ff",  # blue
+        "cloud":      "#e3b341",  # orange-ish
+        "technology": "#3fb950",  # green
+    }
+
+    bars_html = ""
+    for key, cap in caps.items():
+        val  = components.get(key, 0)
+        pct  = round((val / cap) * 100, 1) if cap else 0
+        col  = colours.get(key, "#58a6ff")
+        label = labels.get(key, key.title())
+        bars_html += (
+            f'<div class="risk-bar-item">'
+            f'<div class="risk-bar-label">{label} (max {cap})</div>'
+            f'<div class="risk-bar-track"><div class="risk-bar-fill" '
+            f'style="width:{pct}%;background:{col};"></div></div>'
+            f'<div class="risk-bar-val">{val} / {cap} pts</div>'
+            f'</div>'
+        )
+
+    # Counts summary below bars
+    crit  = breakdown.get("critical", 0)
+    high  = breakdown.get("high",     0)
+    med   = breakdown.get("medium",   0)
+    low   = breakdown.get("low",      0)
+    total = breakdown.get("total",    0)
+    np_   = detail.get("non_standard", 0)
+    subs_ = detail.get("subdomains",   0)
+    pc_   = detail.get("public_cloud", 0)
+    wc_   = detail.get("writable_cloud", 0)
+    tech_ = detail.get("technologies", 0)
+
+    summary = (
+        f'<div style="font-size:0.8rem;color:var(--low);margin-top:0.75rem;">'
+        f'<strong style="color:var(--text);">Findings:</strong> '
+        f'<span style="color:#f85149;">{crit} Critical</span> · '
+        f'<span style="color:#d29922;">{high} High</span> · '
+        f'{med} Medium · {low} Low &nbsp;|&nbsp; '
+        f'Total: {total} &nbsp;|&nbsp; '
+        f'Non-std Ports: {np_} &nbsp;|&nbsp; '
+        f'Subdomains: {subs_} &nbsp;|&nbsp; '
+        f'Public Cloud: {pc_} &nbsp;|&nbsp; '
+        f'Writable Cloud: {wc_} &nbsp;|&nbsp; '
+        f'Technologies: {tech_}'
+        f'</div>'
+    )
+
+    return f'<div class="risk-breakdown">{bars_html}</div>{summary}'
 
 
 def generate_html_report(
@@ -515,6 +599,7 @@ def generate_html_report(
         duration=f"{scan.get('duration', 0):.1f}",
         risk_score=risk.get("score", 0),
         risk_grade=risk.get("grade", "N/A"),
+        risk_breakdown_section=_build_risk_breakdown_html(risk),
         ai_section=ai_section,
         stats_cards=stats_cards,
         correlation_section=correlation_section,

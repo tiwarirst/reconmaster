@@ -86,6 +86,10 @@ class ReportGenerator:
         scoring = RiskScoringEngine(self.db, self.scan_id)
         risk: dict[str, Any] = scoring.calculate_score()
 
+        components = risk.get("components", {})
+        detail = risk.get("exposure_detail", {})
+        fb = risk.get("finding_breakdown", {})
+
         lines: list[str] = [
             f"# ReconAI Report: {self.target}",
             f"**Scan ID:** `{self.scan_id}`",
@@ -93,8 +97,41 @@ class ReportGenerator:
             f"**Duration:** {self.scan_record.get('duration', 0):.1f}s",
             "",
             "## Risk Assessment",
-            f"- **Overall Risk Score:** {risk.get('score', 0)}/100",
-            f"- **Security Grade:** {risk.get('grade', 'N/A')}",
+            "",
+            f"| Metric | Value |",
+            f"|--------|-------|",
+            f"| **Overall Risk Score** | **{risk.get('score', 0)} / 100** |",
+            f"| **Security Grade** | **{risk.get('grade', 'N/A')}** |",
+            "",
+            "### Score Breakdown",
+            "",
+            "| Component | Score | Max |",
+            "|-----------|------:|----:|",
+            f"| Vulnerability Findings | {components.get('findings', 0)} | 55 |",
+            f"| Exposed Ports | {components.get('exposure', 0)} | 20 |",
+            f"| Subdomain Breadth | {components.get('subdomains', 0)} | 10 |",
+            f"| Cloud Exposure | {components.get('cloud', 0)} | 10 |",
+            f"| Technology Fingerprint | {components.get('technology', 0)} | 5 |",
+            "",
+            "### Findings Distribution",
+            "",
+            f"| Severity | Count |",
+            f"|----------|------:|",
+            f"| 🔴 Critical | {fb.get('critical', 0)} |",
+            f"| 🟠 High | {fb.get('high', 0)} |",
+            f"| 🟡 Medium | {fb.get('medium', 0)} |",
+            f"| 🟢 Low | {fb.get('low', 0)} |",
+            f"| ℹ️ Info | {fb.get('info', 0)} |",
+            f"| **Total** | **{fb.get('total', 0)}** |",
+            "",
+            "### Exposure Detail",
+            "",
+            f"- Non-standard open ports: `{detail.get('non_standard', 0)}`"
+            f" (of {detail.get('total_ports', 0)} total)",
+            f"- Subdomains discovered: `{detail.get('subdomains', 0)}`",
+            f"- Public cloud assets: `{detail.get('public_cloud', 0)}`",
+            f"- Writable cloud assets: `{detail.get('writable_cloud', 0)}`",
+            f"- Technologies fingerprinted: `{detail.get('technologies', 0)}`",
             "",
         ]
 
